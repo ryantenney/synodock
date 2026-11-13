@@ -1,0 +1,596 @@
+<!doctype html>
+<!--
+  synodock intro video. Author: Ryan Tenney
+  Every frame is a pure function of time: window.seek(seconds).
+  Open in a browser to preview in real time; render.cjs captures it to MP4.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>synodock</title>
+<style>
+:root{
+  --bg:#0a0c11; --panel:#11141b; --panel2:#171b25; --line:#272c3a;
+  --text:#ecebe6; --dim:#9096a6; --faint:#5a6070;
+  --amber:#ffb224; --cyan:#56c8ff; --red:#ff6b5e; --green:#6fe08a;
+  --sans:"SF Pro Display",system-ui,-apple-system,"Helvetica Neue",sans-serif;
+  --mono:"SF Mono",ui-monospace,Menlo,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#000;overflow:hidden}
+#stage{position:relative;width:1920px;height:1080px;background:var(--bg);overflow:hidden;
+  font-family:var(--sans);color:var(--text);-webkit-font-smoothing:antialiased;transform-origin:0 0}
+#bg,#bg>div{position:absolute;inset:0}
+#grid{inset:-60px;background-image:radial-gradient(circle,rgba(255,255,255,.075) 1.2px,transparent 1.7px);background-size:48px 48px}
+#glow1{background:radial-gradient(700px 520px at 50% 50%,rgba(255,178,36,.10),transparent 70%)}
+#glow2{background:radial-gradient(800px 600px at 50% 50%,rgba(86,200,255,.08),transparent 70%)}
+#vig{background:radial-gradient(1300px 800px at 50% 50%,transparent 55%,rgba(0,0,0,.55))}
+#progress{position:absolute;left:0;bottom:0;height:3px;background:var(--amber);opacity:.55}
+section{position:absolute;inset:0;display:none}
+section *{will-change:transform,opacity}
+.abs{position:absolute}
+.label{position:absolute;left:140px;top:110px;font:600 22px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--amber)}
+.label b{color:var(--faint);font-weight:600;margin-right:14px}
+.hl{position:absolute;font-weight:700;letter-spacing:-.035em;line-height:1.04}
+.hl em{font-style:normal;color:var(--amber)}
+.wd{display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.16em;margin-bottom:-.16em}
+.wd>i{display:inline-block;font-style:normal}
+.sub{position:absolute;color:var(--dim);font-size:40px;line-height:1.3;letter-spacing:-.01em}
+.c{font-family:var(--mono);font-size:.9em;letter-spacing:-.02em}
+.mono{font-family:var(--mono)}
+
+/* terminal */
+.term{position:absolute;background:#0c0f15;border:1.5px solid var(--line);border-radius:20px;
+  box-shadow:0 40px 90px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.02) inset;overflow:hidden}
+.term .bar{height:52px;border-bottom:1.5px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 22px;background:#10131a}
+.term .bar i{width:13px;height:13px;border-radius:50%;background:#2c3242}
+.term .bar span{margin-left:14px;font:500 19px var(--mono);color:var(--faint)}
+.term .body{padding:26px 32px;font:500 28px/1.62 var(--mono);letter-spacing:-.01em;white-space:pre}
+.term .pr{color:var(--amber)}
+.term .out{color:var(--dim)}
+.cur{display:inline-block;width:.58em;height:1.05em;background:var(--amber);vertical-align:-.18em;margin-left:2px}
+
+/* scene 1 */
+.tile{position:absolute;width:168px;height:84px;border-radius:16px;background:var(--panel2);border:1.5px solid #343b4d;
+  display:flex;align-items:center;justify-content:center;gap:10px;font:500 20px var(--mono);color:var(--text)}
+.tile u{width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 12px var(--green)}
+.conn{position:absolute;width:0;border-left:2px dashed #343b4d}
+#nas{position:absolute;left:1140px;top:520px;width:560px;height:290px;border-radius:26px;
+  background:linear-gradient(#181c26,#0f1219);border:1.5px solid #323849;box-shadow:0 40px 80px rgba(0,0,0,.5)}
+.bay{position:absolute;top:28px;width:108px;height:234px;border-radius:12px;background:#0b0e13;border:1.5px solid #2a3040}
+.bay::before{content:"";position:absolute;left:22px;right:22px;top:22px;height:6px;border-radius:3px;background:#222838}
+.bay s{position:absolute;left:50%;bottom:20px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--amber)}
+#noexec{position:absolute;left:1290px;top:196px;width:260px;height:64px;border-radius:32px;border:1.5px solid var(--red);
+  background:rgba(255,107,94,.1);color:var(--red);font:600 26px/61px var(--mono);text-align:center}
+.eyebrow{position:absolute;font:600 20px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}
+.opt{position:absolute;left:140px;width:800px;height:84px;border-radius:16px;background:var(--panel);border:1.5px solid var(--line);
+  display:flex;align-items:center;padding:0 30px;gap:18px;font-size:32px;font-weight:600;letter-spacing:-.015em}
+.opt span{font-weight:400;color:var(--dim);font-size:26px}
+.opt .strike{position:absolute;left:22px;top:50%;height:3px;background:var(--red);border-radius:2px;transform-origin:0 50%}
+
+/* scene 2 */
+#win{position:absolute;left:1020px;top:200px;width:760px;height:450px}
+#win .tabs{display:flex;gap:0;padding:0 22px;border-bottom:1.5px solid var(--line);position:relative;height:64px;align-items:center}
+#win .tabs span{width:170px;text-align:center;font:600 24px var(--sans);color:var(--faint)}
+#tabline{position:absolute;bottom:-1.5px;left:22px;width:170px;height:3px;background:var(--amber);border-radius:2px}
+#wire{position:absolute;left:1399px;top:650px;width:3px;height:110px;background:var(--cyan);transform-origin:50% 0;box-shadow:0 0 18px var(--cyan)}
+#pulse{position:absolute;left:1393px;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 0 22px 6px var(--cyan)}
+#wss{position:absolute;left:1020px;top:760px;width:760px;height:92px;border-radius:46px;border:1.5px solid var(--cyan);
+  background:rgba(86,200,255,.07);font:600 36px/89px var(--mono);text-align:center;color:var(--cyan);white-space:pre}
+.chip{display:inline-block;border:1.5px solid var(--line);background:var(--panel);border-radius:999px;padding:12px 24px;font:500 24px var(--mono);color:var(--dim)}
+
+/* scene 3 */
+#mark{position:absolute;left:0;right:0;top:300px;text-align:center;font:700 210px/1 var(--mono);letter-spacing:-.045em;white-space:pre}
+#mark span{display:inline-block}
+#mark .cur{width:.5em;height:.86em;vertical-align:-.06em;margin-left:14px}
+#tag{position:absolute;left:260px;right:260px;top:590px;text-align:center;font-size:42px;line-height:1.32;color:var(--dim);letter-spacing:-.015em}
+#tag b{color:var(--text);font-weight:600}
+#ssh{position:absolute;left:0;right:0;top:800px;display:flex;justify-content:center;align-items:center;gap:26px;font:600 34px var(--mono)}
+#sw{width:104px;height:56px;border-radius:28px;position:relative}
+#knob{position:absolute;top:6px;left:6px;width:44px;height:44px;border-radius:50%;background:#fff}
+
+/* scene 4 */
+.note{position:absolute;left:1350px;width:440px;display:flex;gap:22px;align-items:baseline}
+.note b{flex:0 0 76px;font:600 26px var(--mono);color:var(--amber)}
+.note span{font-size:30px;line-height:1.28;color:var(--text);letter-spacing:-.01em}
+
+/* scene 5 */
+.node{position:absolute;border-radius:22px;background:var(--panel);border:1.5px solid #343b4d;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+.node b{font:600 26px var(--mono)}
+.node small{font:500 19px var(--mono);color:var(--faint)}
+#rail{position:absolute;left:470px;top:599px;width:1310px;height:2px;background:linear-gradient(90deg,#343b4d,#343b4d 60%,transparent)}
+#relay{position:absolute;left:750px;top:490px;width:220px;height:220px}
+#ring{position:absolute;inset:0;border-radius:50%;border:3px dashed var(--cyan);opacity:.8}
+#relayc{position:absolute;inset:26px;border-radius:50%;background:#0d1118;border:1.5px solid #2c4a5e;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+#relayc b{font:600 26px var(--mono);color:var(--cyan)}
+#relayc small{font:500 17px var(--mono);color:var(--faint)}
+.rec{position:absolute;left:0;top:0;width:100px;height:100px;margin:-50px 0 0 -50px;border-radius:18px;border:2px solid var(--amber);
+  background:#1b1707;color:var(--amber);font:700 42px/96px var(--mono);text-align:center}
+.rowlabel{position:absolute;left:1120px;top:490px;font:600 20px var(--mono);letter-spacing:.14em;text-transform:uppercase}
+#pills{position:absolute;left:140px;right:140px;top:850px;display:flex;gap:18px;justify-content:center}
+#pills .chip{font-size:28px;padding:16px 32px;color:var(--green);border-color:rgba(111,224,138,.45);background:rgba(111,224,138,.07)}
+
+/* scene 6 */
+#facts{position:absolute;left:140px;top:380px;width:640px;display:flex;flex-direction:column;gap:26px}
+#facts div{font-size:34px;line-height:1.25;letter-spacing:-.012em;padding-left:34px;position:relative}
+#facts div::before{content:"";position:absolute;left:0;top:.5em;width:14px;height:3px;background:var(--amber)}
+#facts b{color:var(--amber);font-weight:600}
+.btitle{position:absolute;left:900px;font:600 30px var(--mono)}
+.bname{position:absolute;left:900px;width:150px;font:500 26px/44px var(--mono);color:var(--dim)}
+.bar2{position:absolute;left:1060px;height:44px;border-radius:8px}
+.bval{position:absolute;font:600 28px/44px var(--mono)}
+#foot6{position:absolute;left:900px;top:800px;font-size:26px;color:var(--faint)}
+
+/* scene 7 */
+#chips{position:absolute;left:140px;right:140px;top:640px;display:flex;flex-wrap:wrap;gap:14px;justify-content:center}
+#chips .chip{font-size:26px;padding:12px 26px;color:var(--text)}
+.cap{position:absolute;top:880px;font-size:32px;color:var(--dim);letter-spacing:-.01em}
+.cap b{color:var(--text);font-weight:600}
+
+/* way-in cards */
+.way{position:absolute;left:1020px;width:760px;border-radius:22px;background:var(--panel);padding:36px 40px}
+.way .eb{font:600 20px var(--mono);letter-spacing:.14em;text-transform:uppercase}
+.way p{margin-top:14px;font-size:32px;letter-spacing:-.012em}
+.way .apis{margin-top:22px;display:flex;flex-wrap:wrap;gap:12px}
+.way .apis .chip{font-size:23px;padding:11px 18px;color:var(--text)}
+#wssurl{margin-top:22px;font:600 38px/1.2 var(--mono);color:var(--cyan);height:46px;white-space:pre}
+/* pipeline */
+.pn{position:absolute;top:505px;height:150px;z-index:2;border-radius:22px;background:var(--panel);border:1.5px solid #343b4d;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+.pn b{font:600 25px var(--mono)}
+.pn small{font:500 18px var(--mono);color:var(--dim)}
+.pline{position:absolute;height:2px;background:#343b4d;transform-origin:0 50%}
+.lanel{position:absolute;left:1040px;width:440px;text-align:center;font:600 20px var(--mono);letter-spacing:.14em;text-transform:uppercase}
+.pkt{position:absolute;left:0;top:0;z-index:1;white-space:pre;border-radius:999px;padding:10px 22px;font:600 23px var(--mono);border:1.5px solid;background:#0d1016}
+.pdot{position:absolute;left:0;top:0;z-index:1;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--green);box-shadow:0 0 18px 4px rgba(111,224,138,.6)}
+.brk{position:absolute;top:700px;height:14px;border:1.5px solid #343b4d;border-top:0;border-radius:0 0 10px 10px}
+.brkl{position:absolute;top:730px;text-align:center;font:600 20px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+#pcap{position:absolute;left:0;right:0;top:850px;text-align:center;font-size:42px;letter-spacing:-.015em;color:var(--dim)}
+#pcap b{color:var(--text);font-weight:600}
+/* command groups */
+#groups{position:absolute;left:140px;top:636px;width:1640px}
+.grow{display:flex;align-items:center;gap:12px;height:62px}
+.grow .gl{width:210px;font:600 19px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}
+.grow .chip{font-size:24px;padding:9px 22px;color:var(--text)}
+
+/* scene 8 */
+.card{position:absolute;width:800px;height:220px;border-radius:22px;background:var(--panel);border:1.5px solid var(--line);padding:38px 42px}
+.card code{display:block;font:600 24px var(--mono);color:var(--amber);white-space:pre}
+.card p{margin-top:26px;font-size:34px;line-height:1.25;letter-spacing:-.012em}
+
+/* scene 9 */
+#mark9{position:absolute;left:0;right:0;top:210px;text-align:center;font:700 130px/1 var(--mono);letter-spacing:-.045em}
+#mark9 .cur{width:.5em;height:.86em;vertical-align:-.06em;margin-left:10px}
+#inst{position:absolute;left:300px;width:1320px;top:440px;height:112px;border-radius:22px;border:1.5px solid var(--amber);background:rgba(255,178,36,.06);
+  font:600 38px/109px var(--mono);padding:0 44px;white-space:pre}
+#inst .pr{color:var(--amber)}
+#line9{position:absolute;left:0;right:0;top:620px;text-align:center;font-size:40px;letter-spacing:-.015em}
+#url9{position:absolute;left:0;right:0;top:720px;text-align:center;font:500 30px var(--mono);color:var(--dim)}
+#fine{position:absolute;left:260px;right:260px;top:920px;text-align:center;font-size:26px;line-height:1.5;color:#727889}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bg"><div id="grid"></div><div id="glow1"></div><div id="glow2"></div><div id="vig"></div></div>
+
+  <!-- 1: the problem -->
+  <section id="s1">
+    <div class="label"><b>01</b>The problem</div>
+    <h1 class="hl w" id="s1a" style="left:140px;top:300px;width:900px;font-size:104px">Your containers run on the NAS.</h1>
+    <h1 class="hl w" id="s1b" style="left:140px;top:220px;width:900px;font-size:82px">The docker CLI on your laptop <em>can't reach them.</em></h1>
+    <div class="eyebrow" id="s1e" style="left:140px;top:560px">The usual answers</div>
+    <div class="opt" id="o1" style="top:606px">Turn on SSH <span>needs an administrator account</span><i class="strike" id="k1"></i></div>
+    <div class="opt" id="o2" style="top:708px">Expose the Docker daemon<i class="strike" id="k2"></i></div>
+    <div id="noexec">docker ✕</div>
+    <div class="tile" id="t1" style="left:1140px;top:300px"><u></u>web</div>
+    <div class="tile" id="t2" style="left:1336px;top:300px"><u></u>db</div>
+    <div class="tile" id="t3" style="left:1532px;top:300px"><u></u>mycontainer</div>
+    <div class="conn" id="c1" style="left:1223px;top:384px;height:136px"></div>
+    <div class="conn" id="c2" style="left:1419px;top:384px;height:136px"></div>
+    <div class="conn" id="c3" style="left:1615px;top:384px;height:136px"></div>
+    <div id="nas">
+      <div class="bay" style="left:28px"><s></s></div><div class="bay" style="left:160px"><s></s></div>
+      <div class="bay" style="left:292px"><s></s></div><div class="bay" style="left:424px"><s></s></div>
+    </div>
+  </section>
+
+  <!-- 2: the way in -->
+  <section id="s2">
+    <div class="label"><b>02</b>The way in</div>
+    <h1 class="hl w" id="s2a" style="left:140px;top:220px;width:820px;font-size:80px">Container Manager's own UI already has a way in.</h1>
+    <div class="sub" id="s2b" style="left:140px;top:520px">A web API, and a websocket.</div>
+    <div class="sub" id="s2c" style="left:140px;top:582px">With nothing but a DSM login.</div>
+    <div class="hl w" id="s2d" style="left:140px;top:720px;width:820px;font-size:54px;letter-spacing:-.03em"><em>synodock</em> speaks both.</div>
+    <div class="way" id="wa" style="top:190px;height:384px;border:1.5px solid rgba(255,178,36,.55)">
+      <div class="eb" style="color:var(--amber)">Web API</div>
+      <p>The calls the Container Manager UI makes</p>
+      <div class="apis" id="apis"></div>
+    </div>
+    <div class="way" id="wb" style="top:610px;height:236px;border:1.5px solid rgba(86,200,255,.55)">
+      <div class="eb" style="color:var(--cyan)">Websocket</div>
+      <p>Its Terminal tab: shells in containers</p>
+      <div id="wssurl"></div>
+    </div>
+  </section>
+
+  <!-- 3: title -->
+  <section id="s3">
+    <div id="mark"></div>
+    <div id="tag">A <b>Docker Engine API</b> for the stock <b>docker</b> CLI, and <b>docker exec</b>, for containers on a Synology NAS.</div>
+    <div id="ssh"><span id="sshl">SSH</span><div id="sw"><div id="knob"></div></div><span id="sshr">left off</span></div>
+  </section>
+
+  <!-- 4: the pipeline -->
+  <section id="s4">
+    <div class="label"><b>03</b>serve</div>
+    <h1 class="hl w" id="s4a" style="left:140px;top:170px;width:1640px;font-size:76px">Point the stock <em>docker</em> CLI at your NAS.</h1>
+    <div class="pline" id="pl0" style="left:340px;top:579px;width:440px"></div>
+    <div class="pline" id="pl1" style="left:1040px;top:544px;width:440px;background:rgba(255,178,36,.5)"></div>
+    <div class="pline" id="pl2" style="left:1040px;top:614px;width:440px;background:rgba(86,200,255,.5)"></div>
+    <div class="lanel" id="ll1" style="top:478px;color:var(--amber)">web API</div>
+    <div class="lanel" id="ll2" style="top:660px;color:var(--cyan)">websocket</div>
+    <div class="pn" id="pn1" style="left:140px;width:200px"><b>docker</b><small>the stock CLI</small></div>
+    <div class="pn" id="pn2" style="left:420px;width:280px"><b>docker.sock</b><small>unix socket, mode 0600</small></div>
+    <div class="pn" id="pn3" style="left:780px;width:260px;border-color:var(--amber)"><b style="color:var(--amber)">synodock serve</b><small>Docker Engine API</small></div>
+    <div class="pn" id="pn4" style="left:1480px;width:300px"><b>Container Manager</b><small>DSM</small></div>
+    <div id="pkts"></div>
+    <div class="brk" id="bk1" style="left:140px;width:900px"></div><div class="brkl" id="bl1" style="left:140px;width:900px">On your machine</div>
+    <div class="brkl" id="bl2" style="left:1040px;width:440px;color:var(--faint)">HTTPS, a DSM login</div>
+    <div class="brk" id="bk3" style="left:1480px;width:300px"></div><div class="brkl" id="bl3" style="left:1480px;width:300px">On the NAS</div>
+    <div id="pcap">A local socket. <b>Nothing listens on the network.</b></div>
+  </section>
+
+  <!-- 5: in order -->
+  <section id="s5">
+    <div class="label"><b>05</b>exec</div>
+    <h1 class="hl w" id="s5a" style="left:140px;top:170px;width:1600px;font-size:76px">exec rides the Terminal websocket. Its relay <em style="color:var(--red)">reorders</em> output.</h1>
+    <div class="sub" id="s5as" style="left:140px;top:350px">Produce it quickly, and it can arrive out of order.</div>
+    <h1 class="hl w" id="s5b" style="left:140px;top:170px;width:1600px;font-size:76px">So synodock <em>frames</em> it.</h1>
+    <div class="sub" id="s5bs" style="left:140px;top:280px">Records, each with a checksum, acknowledged as they arrive.</div>
+    <div id="rail"></div>
+    <div class="node" id="cnode" style="left:140px;top:500px;width:330px;height:200px"><b>mycontainer</b><small>stdout</small></div>
+    <div id="relay"><div id="ring"></div><div id="relayc"><b>relay</b><small>websocket</small></div></div>
+    <div class="rowlabel" id="rl1" style="color:var(--red)">What arrives</div>
+    <div class="rowlabel" id="rl2" style="color:var(--green)">What you get</div>
+    <div id="recs"></div>
+    <div id="pills"><span class="chip">complete</span><span class="chip">in order</span><span class="chip">binary-safe</span><span class="chip">exact exit status</span></div>
+  </section>
+
+  <!-- 6: faster -->
+  <section id="s6">
+    <div class="label"><b>06</b>Faster</div>
+    <h1 class="hl" id="s6a" style="left:140px;top:230px;font:700 76px/1 var(--mono);letter-spacing:-.04em">synodock-agent</h1>
+    <div id="facts">
+      <div>A static binary of <b>about 55 KB</b></div>
+      <div>Sent with each exec; removes its own file as it starts</div>
+      <div>Several records in flight instead of one</div>
+      <div>Needs nothing in the image</div>
+    </div>
+    <div id="bars"></div>
+    <div id="foot6">On the NAS. Both include about 1 s of login.</div>
+  </section>
+
+  <!-- 7: the docker CLI -->
+  <section id="s7">
+    <div class="label"><b>04</b>The docker CLI</div>
+    <h1 class="hl w" id="s7a" style="left:140px;top:160px;width:1640px;font-size:68px">The commands you already know.</h1>
+    <div class="term" id="term7" style="left:140px;top:270px;width:1640px;height:330px">
+      <div class="bar"><i></i><i></i><i></i><span>zsh</span></div><div class="body" id="body7" style="font-size:27px;padding:20px 30px"></div>
+    </div>
+    <div id="groups"></div>
+    <div class="cap" id="cap1" style="left:140px;top:940px">TUIs like <b>lazydocker</b> work against it.</div>
+    <div class="cap" id="cap2" style="right:140px;top:940px">Started on demand by <b>launchd</b> or <b>systemd</b>.</div>
+  </section>
+
+  <!-- 8: more -->
+  <section id="s8">
+    <div class="label"><b>07</b>And</div>
+    <h1 class="hl w" id="s8a" style="left:140px;top:170px;width:1640px;font-size:76px">And a CLI of its own.</h1>
+    <div class="card" style="left:140px;top:320px"><code>synodock ps | logs | top | exec | cp</code><p>The everyday commands, with no docker CLI needed.</p></div>
+    <div class="card" style="left:980px;top:320px"><code>synodock project up|down|start|stop|restart NAME</code><p>Container Manager's compose projects.</p></div>
+    <div class="card" style="left:140px;top:580px"><code>synodock project deploy NAME --pull REPO:TAG</code><p>Load or pull while up, then down, update, up, wait healthy.</p></div>
+    <div class="card" style="left:980px;top:580px"><code>synodock use office</code><p>Several NAS, picked the way docker picks a context.</p></div>
+  </section>
+
+  <!-- 9: install -->
+  <section id="s9">
+    <div id="mark9">synodock<span class="cur" id="cur9"></span></div>
+    <div id="inst"></div>
+    <div id="line9">One static binary. No runtime to install. macOS and Linux.</div>
+    <div id="url9">github.com/ryantenney/synodock</div>
+    <div id="fine">Unofficial. Not affiliated with or endorsed by Synology. Uses undocumented interfaces of DSM and Container Manager, which an update can change. Tested on DSM 7.3.2 with Container Manager 24.0.2.</div>
+  </section>
+
+  <div id="progress"></div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const lerp=(a,b,k)=>a+(b-a)*k;
+const pr=(t,at,d)=>clamp((t-at)/d);
+const E={
+  out:x=>1-Math.pow(1-x,3), out5:x=>1-Math.pow(1-x,5), in:x=>x*x*x,
+  io:x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2,
+  back:x=>{const c=1.9;return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2)}
+};
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function set(el,o,x=0,y=0,s=1){el.style.opacity=o;el.style.transform=`translate3d(${x}px,${y}px,0) scale(${s})`}
+// fade + rise in at `at`; optionally leave at `out`
+function rise(el,t,at,out=1e9,d=.8,dy=36){
+  const k=E.out5(pr(t,at,d)),q=E.in(pr(t,out,.4));
+  set(el,pr(t,at,d*.5)*(1-q),0,dy*(1-k)-18*q);
+}
+function pop(el,t,at,out=1e9){const k=E.back(pr(t,at,.5)),q=E.in(pr(t,out,.35));set(el,pr(t,at,.2)*(1-q),0,0,lerp(.6,1,k))}
+
+// split .w headlines into masked words
+function split(node){
+  [...node.childNodes].forEach(n=>{
+    if(n.nodeType===3){
+      const f=document.createDocumentFragment();
+      n.textContent.split(/(\s+)/).forEach(p=>{
+        if(!p)return;
+        if(/^\s+$/.test(p)){f.appendChild(document.createTextNode(' '));return}
+        const w=document.createElement('span');w.className='wd';
+        const i=document.createElement('i');i.textContent=p;w.appendChild(i);f.appendChild(w);
+      });
+      n.replaceWith(f);
+    }else split(n);
+  });
+}
+document.querySelectorAll('.w').forEach(el=>{split(el);el._w=[...el.querySelectorAll('.wd>i')]});
+function words(el,t,at,out=1e9,stag=.07){
+  el._w.forEach((w,i)=>{
+    const k=E.out5(pr(t,at+i*stag,.75));
+    w.style.transform=`translate3d(0,${(1-k)*110}%,0)`;
+  });
+  const q=E.in(pr(t,out,.4));
+  el.style.opacity=(t<at?0:1)*(1-q);
+  el.style.transform=`translate3d(0,${-18*q}px,0)`;
+}
+
+// terminal: lines = [{at, ty, cmd, cps, prompt} | {at, out}]
+function term(el,lines,s){
+  let last=-1;lines.forEach((L,i)=>{if(L.cmd!==undefined&&s>=L.at)last=i});
+  let h='';
+  lines.forEach((L,i)=>{
+    if(s<L.at)return;
+    if(L.cmd!==undefined){
+      const ty=L.ty??L.at,n=Math.floor(Math.max(0,s-ty)*(L.cps||30));
+      const typing=s>=ty&&n<L.cmd.length;
+      const blink=typing||Math.floor(s*2.2)%2===0;
+      h+=`<div><span class="pr">${esc(L.prompt||'$')}</span> ${esc(L.cmd.slice(0,n))}`+
+         (i===last?`<span class="cur" style="opacity:${blink?1:0}"></span>`:'')+`</div>`;
+    }else h+=`<div class="out" style="opacity:${pr(s,L.at,.2)}">${esc(L.out)}</div>`;
+  });
+  el.innerHTML=h;
+}
+
+/* ---------- scene builders ---------- */
+// title wordmark
+'synodock'.split('').forEach(ch=>{const sp=document.createElement('span');sp.textContent=ch;$('mark').appendChild(sp)});
+{const c=document.createElement('span');c.className='cur';c.id='cur3';$('mark').appendChild(c)}
+
+// scene 5 records
+const ARRIVE=[3,1,5,2,6,4];
+const recs=[1,2,3,4,5,6].map(id=>{const d=document.createElement('div');d.className='rec';d.textContent=id;$('recs').appendChild(d);return{id,el:d,slot:ARRIVE.indexOf(id)}});
+const slotX=j=>1170+j*116;
+
+// scene 6 bars
+const BARS=[{name:'seq 100000',a:2.4,b:1.3,top:290,at:1.3},{name:'256 KB of random data',a:2.7,b:1.1,top:540,at:2.7}];
+BARS.forEach(B=>{
+  const mk=(cls,css,txt='')=>{const d=document.createElement('div');d.className=cls;d.style.cssText=css;d.textContent=txt;$('bars').appendChild(d);return d};
+  B.t=mk('btitle',`top:${B.top}px`,B.name);
+  B.n1=mk('bname',`top:${B.top+62}px`,'script');B.n2=mk('bname',`top:${B.top+122}px;color:var(--amber)`,'agent');
+  B.b1=mk('bar2',`top:${B.top+62}px;background:#3a4154`);B.b2=mk('bar2',`top:${B.top+122}px;background:var(--amber)`);
+  B.v1=mk('bval',`top:${B.top+62}px;color:var(--dim)`);B.v2=mk('bval',`top:${B.top+122}px;color:var(--amber)`);
+});
+
+// scene 2 api chips
+const apis='SYNO.Docker.Container SYNO.Docker.Image SYNO.Docker.Project SYNO.Docker.Network SYNO.Docker.Registry'.split(' ')
+  .map(c=>{const e=document.createElement('span');e.className='chip';e.textContent=c;$('apis').appendChild(e);return e});
+
+// scene 4 requests through the pipeline
+const REQS=[{at:1.7,cmd:'docker ps',api:'SYNO.Docker.Container',lane:0},
+            {at:4.1,cmd:'docker pull',api:'SYNO.Docker.Image',lane:0},
+            {at:6.5,cmd:'docker exec -it',api:'wss://<nas>/docker/ws',lane:1}];
+REQS.forEach(R=>{
+  R.el=document.createElement('div');R.el.className='pkt';$('pkts').appendChild(R.el);
+  R.dot=document.createElement('div');R.dot.className='pdot';$('pkts').appendChild(R.dot);
+});
+
+// scene 7 command groups
+const GROUPS=[['containers','ps inspect start stop restart kill rm logs stats top'],['images','images|image inspect|rmi|load|pull'],
+              ['exec and files','exec|cp'],['system','network ls|volume ls|events|version|info']];
+const chips=[];
+GROUPS.forEach(([name,list])=>{
+  const row=document.createElement('div');row.className='grow';
+  const l=document.createElement('span');l.className='gl';l.textContent=name;row.appendChild(l);chips.push(l);
+  list.split(list.includes('|')?'|':' ').forEach(c=>{const e=document.createElement('span');e.className='chip';e.textContent=c;row.appendChild(e);chips.push(e)});
+  $('groups').appendChild(row);
+});
+
+const cards=[...document.querySelectorAll('.card')];
+const pills=[...document.querySelectorAll('#pills .chip')];
+const facts=[...document.querySelectorAll('#facts div')];
+const leds=[...document.querySelectorAll('.bay s')];
+
+/* ---------- scenes ---------- */
+const SCENES=[
+{id:'s1',d:7,r(s){
+  words($('s1a'),s,.3,2.5);
+  words($('s1b'),s,2.9,1e9,.06);
+  // NAS and containers
+  rise($('nas'),s,.5,1e9,1,60);
+  leds.forEach((l,i)=>{const on=Math.sin(s*9+i*1.9)+Math.sin(s*5.3+i)>.2;l.style.opacity=on?1:.25;l.style.boxShadow=on?'0 0 14px var(--amber)':'none'});
+  ['t1','t2','t3'].forEach((id,i)=>{
+    const el=$(id),at=1.0+i*.14,k=E.back(pr(s,at,.6));
+    const bob=Math.sin(s*1.6+i*1.3)*5;
+    const bad=pr(s,3.5+i*.08,.3);
+    const shake=bad>0&&bad<1?Math.sin(bad*Math.PI*5)*7:0;
+    set(el,pr(s,at,.25),shake,(1-k)*-50+bob);
+    el.style.borderColor=bad>0?`rgba(255,107,94,${.35+.65*bad})`:'#343b4d';
+    const c=$('c'+(i+1));c.style.opacity=pr(s,at+.3,.4)*.9;c.style.transform=`scaleY(${E.out(pr(s,at+.3,.5))})`;c.style.transformOrigin='50% 0';
+  });
+  pop($('noexec'),s,3.5);
+  rise($('s1e'),s,4.1);
+  rise($('o1'),s,4.25);rise($('o2'),s,4.45);
+  [['k1','o1',5.2,.5],['k2','o2',5.5,.5]].forEach(([k,o,at])=>{
+    const p=E.io(pr(s,at,.45));$(k).style.width='756px';$(k).style.transform=`scaleX(${p})`;
+    if(s>=4.6)$(o).style.opacity=lerp(1,.62,pr(s,at+.2,.4));
+  });
+}},
+{id:'s2',d:8.5,r(s){
+  words($('s2a'),s,.2,1e9,.06);
+  rise($('s2b'),s,1.6);rise($('s2c'),s,2.1);
+  words($('s2d'),s,5.4);
+  rise($('wa'),s,.9,1e9,.9,50);
+  apis.forEach((c,i)=>{const at=1.7+i*.12,k=E.back(pr(s,at,.45));set(c,pr(s,at,.15),0,(1-k)*16,lerp(.85,1,k))});
+  rise($('wb'),s,3.0,1e9,.9,50);
+  const url='wss://<nas>/docker/ws';$('wssurl').textContent=url.slice(0,Math.floor(Math.max(0,s-3.7)*24));
+}},
+{id:'s3',d:5.5,r(s){
+  [...$('mark').children].forEach((sp,i)=>{
+    if(sp.id==='cur3'){sp.style.opacity=s>.15&&(s<1.2||Math.floor(s*2.2)%2===0)?1:0;return}
+    const k=E.out5(pr(s,.15+i*.07,.7));
+    sp.style.opacity=pr(s,.15+i*.07,.15);sp.style.transform=`translate3d(0,${(1-k)*70}px,0)`;
+  });
+  rise($('tag'),s,1.0);
+  rise($('ssh'),s,1.8);
+  const k=E.io(pr(s,2.4,.45));
+  $('knob').style.transform=`translateX(${lerp(48,0,k)}px)`;
+  $('sw').style.background=k<.5?'var(--green)':'#2c3242';
+  $('sshl').style.color=k<.5?'var(--text)':'var(--dim)';
+  $('sshr').style.opacity=E.out(pr(s,2.6,.4));$('sshr').style.color='var(--amber)';
+}},
+{id:'s4',d:12,r(s){
+  words($('s4a'),s,.15,1e9,.05);
+  ['pn1','pn2','pn3','pn4'].forEach((id,i)=>rise($(id),s,.4+i*.14,1e9,.8,40));
+  ['pl0','pl1','pl2'].forEach((id,i)=>{$(id).style.transform=`scaleX(${E.out(pr(s,.9+i*.15,.8))})`});
+  $('ll1').style.opacity=pr(s,1.3,.4);$('ll2').style.opacity=pr(s,1.45,.4);
+  ['bk1','bl1','bl2','bk3','bl3'].forEach((id,i)=>{$(id).style.opacity=pr(s,1.2+i*.08,.5)});
+  let flash=0;
+  REQS.forEach(R=>{
+    const col=R.lane?'var(--cyan)':'var(--amber)',ly=R.lane?615:545;
+    const a=E.io(pr(s,R.at,1.2)),b=E.io(pr(s,R.at+1.35,1.1)),c=E.io(pr(s,R.at+2.6,1.0));
+    let x,y,o,sc=1;
+    if(s<R.at+1.35){ // the docker command glides over to synodock and drops in
+      const drop=pr(s,R.at+1.1,.25);
+      x=lerp(240,910,a);y=450+E.in(drop)*70;o=pr(s,R.at,.15)*(1-drop);sc=lerp(lerp(.8,1,pr(s,R.at,.25)),.6,drop);
+      R.el.textContent=R.cmd;R.el.style.color='var(--text)';R.el.style.borderColor='#4a5268';
+    }else{ // and leaves as a DSM call
+      x=lerp(1010,1500,b);y=ly;o=pr(b,.08,.12)*(1-pr(b,.9,.1));
+      R.el.textContent=R.api;R.el.style.color=col;R.el.style.borderColor=col;
+    }
+    R.el.style.opacity=o;R.el.style.transform=`translate3d(${x}px,${y}px,0) translate(-50%,-50%) scale(${sc})`;
+    // the answer comes back
+    const dx=lerp(1480,340,c);
+    R.dot.style.opacity=c>0&&c<1?1:0;R.dot.style.transform=`translate3d(${dx}px,${dx>1040?ly:580}px,0)`;
+    const f=pr(s,R.at+3.55,.1)*(1-pr(s,R.at+3.65,.6));flash=Math.max(flash,f);
+  });
+  $('pn1').style.borderColor=flash>0?`rgba(111,224,138,${.3+.7*flash})`:'#343b4d';
+  $('pn1').style.boxShadow=`0 0 ${40*flash}px rgba(111,224,138,${.45*flash})`;
+  rise($('pcap'),s,9.3);
+}},
+{id:'s5',d:10,r(s){
+  const SW=4.9; // headline swap
+  words($('s5a'),s,.2,SW-.3);rise($('s5as'),s,.9,SW-.3);
+  words($('s5b'),s,SW+.2);rise($('s5bs'),s,SW+.7);
+  rise($('cnode'),s,.3,1e9,.8,40);
+  set($('relay'),pr(s,.5,.4),0,0,lerp(.7,1,E.back(pr(s,.5,.6))));
+  $('ring').style.transform=`rotate(${s*50}deg)`;
+  $('rail').style.opacity=pr(s,.6,.5);$('rail').style.transformOrigin='0 50%';$('rail').style.transform=`scaleX(${E.out(pr(s,.6,.9))})`;
+  $('rl1').style.opacity=pr(s,2.8,.3)*(1-pr(s,SW+.4,.3));
+  $('rl2').style.opacity=pr(s,SW+1.5,.3);
+  recs.forEach(R=>{
+    const {id,el,slot}=R;
+    const d0=1.2+(id-1)*.2, l0=2.7+slot*.22, s0=SW+.6+(id-1)*.08;
+    const a=E.io(pr(s,d0,.7)), b=E.out(pr(s,l0,.65)), c=E.io(pr(s,s0,.85));
+    let x,y=600,o,sc;
+    if(s<l0){x=lerp(430,860,a);o=pr(s,d0,.12)*(1-pr(a,.8,.2));sc=lerp(1,.35,pr(a,.6,.4))}
+    else{
+      x=lerp(lerp(860,slotX(slot),b),slotX(id-1),c);o=pr(b,0,.15);sc=lerp(.35,1,b);
+      y=600-Math.sin(c*Math.PI)*78*(id%2?1:-1);
+    }
+    set(el,o,x,y,sc);
+    const bad=s>=l0+.6&&c<1, good=c>=1;
+    const col=good?'var(--green)':bad?'var(--red)':'var(--amber)';
+    el.style.borderColor=col;el.style.color=col;
+    el.style.background=good?'#0d1f13':bad?'#221110':'#1b1707';
+    el.style.boxShadow=good?`0 0 ${24*(1-pr(s,s0+.85,.6))+6}px rgba(111,224,138,.5)`:'none';
+  });
+  pills.forEach((p,i)=>rise(p,s,SW+1.9+i*.12,1e9,.6,24));
+}},
+{id:'s6',d:6,r(s){
+  rise($('s6a'),s,.2);
+  facts.forEach((f,i)=>rise(f,s,.7+i*.18,1e9,.7,24));
+  const PX=235,RATE=.55; // px per second measured; video seconds per measured second
+  BARS.forEach(B=>{
+    rise(B.t,s,B.at-.5,1e9,.6,20);
+    [[B.n1,B.b1,B.v1,B.a],[B.n2,B.b2,B.v2,B.b]].forEach(([n,b,v,val])=>{
+      n.style.opacity=b.style.opacity=pr(s,B.at-.3,.3);
+      const cur=clamp((s-B.at)/RATE,0,val),done=cur>=val;
+      b.style.width=Math.max(6,cur*PX)+'px';
+      v.style.opacity=s>=B.at?1:0;v.style.left=(1060+Math.max(6,cur*PX)+18)+'px';
+      v.textContent=cur.toFixed(1)+' s';
+      v.style.transform=`scale(${done?lerp(1.18,1,E.out(pr(s,B.at+val*RATE,.35))):1})`;v.style.transformOrigin='0 50%';
+    });
+  });
+  rise($('foot6'),s,4.4,1e9,.6,16);
+}},
+{id:'s7',d:10.5,r(s){
+  words($('s7a'),s,.15,1e9,.05);
+  rise($('term7'),s,.3,1e9,.9,50);
+  term($('body7'),[
+    {at:0,ty:.9,cmd:'synodock --nas home service install',cps:34},
+    {at:2.1,ty:2.3,cmd:'docker --context synology-home ps',cps:40},
+    {at:3.3,ty:3.5,cmd:'docker --context synology-home logs -f web',cps:46},
+    {at:4.6,ty:4.8,cmd:'docker --context synology-home exec -it web sh',cps:50},
+    {at:5.9,ty:6.1,cmd:'docker --context synology-home cp web:/var/log/nginx ./logs',cps:56},
+  ],s);
+  chips.forEach((c,i)=>{const at=4.2+i*.07;const k=E.back(pr(s,at,.45));set(c,pr(s,at,.15),0,(1-k)*18,lerp(.8,1,k))});
+  rise($('cap1'),s,6.6,1e9,.7,24);rise($('cap2'),s,7.0,1e9,.7,24);
+}},
+{id:'s8',d:7,r(s){
+  words($('s8a'),s,.15);
+  cards.forEach((c,i)=>rise(c,s,.5+i*.14,1e9,.8,44));
+}},
+{id:'s9',d:8.5,r(s){
+  rise($('mark9'),s,.15,1e9,.9,40);
+  $('cur9').style.opacity=Math.floor(s*2.2)%2===0?1:0;
+  rise($('inst'),s,.7,1e9,.8,30);
+  const cmd='go install github.com/ryantenney/synodock@latest',n=Math.floor(Math.max(0,s-1.2)*38);
+  $('inst').innerHTML=`<span class="pr">$</span> ${esc(cmd.slice(0,n))}`;
+  rise($('line9'),s,2.7);rise($('url9'),s,3.1);rise($('fine'),s,3.6,1e9,.8,16);
+}},
+];
+{const o=['s1','s2','s3','s4','s7','s5','s6','s8','s9'];SCENES.sort((a,b)=>o.indexOf(a.id)-o.indexOf(b.id))}
+let acc=0;SCENES.forEach(S=>{S.el=$(S.id);S.start=acc;acc+=S.d;S.end=acc});
+window.DURATION=acc;
+
+window.seek=function(t){
+  t=clamp(t,0,DURATION-1e-4);
+  SCENES.forEach((S,i)=>{
+    if(t<S.start||t>=S.end){S.el.style.display='none';return}
+    const s=t-S.start,last=i===SCENES.length-1;
+    S.el.style.display='block';
+    const q=last?0:E.in(pr(s,S.d-.45,.45));
+    S.el.style.opacity=1-q;S.el.style.transform=`translate3d(0,${-26*q}px,0)`;
+    S.r(s);
+  });
+  $('grid').style.transform=`translate3d(${-(t*7)%48}px,${-(t*4)%48}px,0)`;
+  $('glow1').style.transform=`translate3d(${Math.sin(t*.21)*520-300}px,${Math.cos(t*.17)*200-120}px,0)`;
+  $('glow2').style.transform=`translate3d(${Math.cos(t*.19)*480+380}px,${Math.sin(t*.23)*220+160}px,0)`;
+  $('progress').style.width=(t/DURATION*1920)+'px';
+};
+
+if(/capture/.test(location.search)){seek(0)}
+else{ // real-time preview, scaled to the window, looping
+  const fit=()=>{const k=Math.min(innerWidth/1920,innerHeight/1080);$('stage').style.transform=`scale(${k})`};
+  fit();addEventListener('resize',fit);
+  const t0=performance.now();
+  (function loop(){seek(((performance.now()-t0)/1000)%(DURATION+1.5));requestAnimationFrame(loop)})();
+}
+</script>
+</body>
+</html>
