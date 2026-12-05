@@ -93,7 +93,8 @@ type conn struct {
 
 func dial(client *dsm.Client, container, role string) (*conn, error) {
 	endpoint := "ws" + strings.TrimPrefix(client.URL, "http") + "/docker/ws"
-	dialer := websocket.Dialer{Proxy: http.ProxyFromEnvironment, HandshakeTimeout: waitTimeout}
+	dialer := websocket.Dialer{Proxy: http.ProxyFromEnvironment, HandshakeTimeout: waitTimeout,
+		TLSClientConfig: client.Config.TLSConfig()}
 	header := http.Header{"Cookie": {"id=" + client.SID()}, "Origin": {client.URL}}
 	ws, resp, err := dialer.Dial(endpoint, header)
 	if err != nil {

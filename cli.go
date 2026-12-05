@@ -406,13 +406,15 @@ func listLine(w io.Writer, left, short string) {
 }
 
 func printUsage(w io.Writer) {
-	fmt.Fprint(w, `usage: synodock [-H URL | --nas NAME] <command> [flags]
+	fmt.Fprint(w, `usage: synodock [-H URL | --nas NAME] [--insecure] <command> [flags]
 
 docker exec and a Docker API for Synology Container Manager, over DSM's web API (no SSH)
 
   -H, --host URL                     a NAS by address: https://user@nas.example.com:5001
       --nas NAME                     a [nas.NAME] in config.toml (else SYNODOCK_URL, SYNODOCK_NAS,
                                      default = in config.toml, then its top-level url)
+      --insecure                     don't verify the NAS's TLS certificate (an expired or
+                                     self-signed one); or insecure = true in config.toml
 
 commands:
 `)
@@ -450,6 +452,7 @@ func parse(args []string) (o options, code int, ok bool) {
 	global.Usage = func() {}      // printed below, once
 	global.StringVarP(&o.sel.Host, "host", "H", "", "")
 	global.StringVar(&o.sel.NAS, "nas", "", "")
+	global.BoolVar(&o.insecure, "insecure", false, "")
 	showVersion := global.Bool("version", false, "")
 	if err := global.Parse(args); err != nil {
 		if errors.Is(err, pflag.ErrHelp) {

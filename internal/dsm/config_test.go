@@ -35,7 +35,7 @@ func withConfig(t *testing.T, text string) {
 		}
 	}
 	for _, env := range []string{"SYNODOCK_URL", "SYNODOCK_USER", "SYNODOCK_NAS", "SYNODOCK_KEYCHAIN",
-		"SYNODOCK_PASSWORD", "SYNODOCK_PASSWORD_COMMAND", "SYNODOCK_OTP_COMMAND",
+		"SYNODOCK_PASSWORD", "SYNODOCK_PASSWORD_COMMAND", "SYNODOCK_OTP_COMMAND", "SYNODOCK_INSECURE",
 		"SYNODOCK_REGISTRY", "SYNODOCK_REGISTRY_USER", "SYNODOCK_REGISTRY_PASSWORD", "SYNODOCK_REGISTRY_PASSWORD_COMMAND"} {
 		t.Setenv(env, "")
 	}
@@ -162,5 +162,49 @@ func TestIdleExit(t *testing.T) {
 	t.Setenv("SYNODOCK_IDLE_EXIT", "soon")
 	if _, err := LoadConfig(Selection{}); err == nil || !strings.Contains(err.Error(), "idle_exit") {
 		t.Fatalf("bad duration: %v", err)
+	}
+}
+
+// insecure = true is per NAS; SYNODOCK_INSECURE applies, as the other SYNODOCK_*
+// settings do, only to the unnamed NAS and one given by address.
+func TestInsecure(t *testing.T) {
+	withConfig(t, `url = "https://top:5001"
+user = "u"
+[nas.valinor]
+url = "https://valinor:5001"
+user = "u"
+insecure = true
+[nas.home]
+url = "https://home:5001"
+user = "u"
+`)
+	for _, tc := range []struct {
+		sel  Selection
+		env  string
+		want bool
+	}{
+		{Selection{NAS: "valinor"}, "", true},
+		{Selection{NAS: "home"}, "", false},
+		{Selection{NAS: "home"}, "1", false},
+		{Selection{}, "", false},
+		{Selection{}, "true", true},
+		{Selection{}, "0", false},
+		{Selection{Host: "https://u@nas:5001"}, "yes", true},
+	} {
+		t.Setenv("SYNODOCK_INSECURE", tc.env)
+		c, err := LoadConfig(tc.sel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.Insecure != tc.want {
+			t.Errorf("%+v, SYNODOCK_INSECURE=%q: Insecure %v, want %v", tc.sel, tc.env, c.Insecure, tc.want)
+		}
+		if (c.TLSConfig() != nil) != tc.want {
+			t.Errorf("%+v: TLSConfig %v", tc.sel, c.TLSConfig())
+		}
+	}
+	withConfig(t, "url = \"https://top:5001\"\nuser = \"u\"\ninsecure = true\n")
+	if c, err := LoadConfig(Selection{}); err != nil || !c.Insecure {
+		t.Errorf("top-level insecure = true: %+v, %v", c, err)
 	}
 }

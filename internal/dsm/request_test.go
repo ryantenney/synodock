@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -44,5 +45,28 @@ func TestUploadSendsSessionAsCookie(t *testing.T) {
 	}
 	if strings.Contains(gotURL, "SECRETSID123") || gotCookie != "SECRETSID123" {
 		t.Errorf("url %q, cookie %q: the session belongs in the cookie, not the URL", gotURL, gotCookie)
+	}
+}
+
+// A NAS with a self-signed or expired certificate: refused unless Insecure.
+func TestInsecureTLS(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"success":true}`))
+	}))
+	defer srv.Close()
+	for _, insecure := range []bool{false, true} {
+		c := NewClient(context.Background(), &Config{URL: srv.URL, User: "u", Insecure: insecure})
+		for _, slow := range []bool{false, true} { // both clients: calls, and imports and uploads
+			resp, err := c.request(context.Background(), url.Values{"api": {"SYNO.API.Info"}}, nil, "", 0, slow)
+			if err == nil {
+				resp.Body.Close()
+			}
+			if insecure && err != nil {
+				t.Errorf("insecure, slow %v: %v", slow, err)
+			}
+			if !insecure && (err == nil || !strings.Contains(err.Error(), "certificate")) {
+				t.Errorf("verifying, slow %v: got %v, want a certificate error", slow, err)
+			}
+		}
 	}
 }

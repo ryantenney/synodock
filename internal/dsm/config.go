@@ -26,6 +26,10 @@ type Config struct {
 	IdleExit        *time.Duration // idle_exit: how long serve waits idle before exiting; nil if unset
 	idleExit        string
 
+	// Insecure skips verifying the NAS's TLS certificate (insecure = true, SYNODOCK_INSECURE,
+	// --insecure): for a NAS on a home network whose self-signed certificate has expired.
+	Insecure bool
+
 	// The registry project deploy --pull and image pull use when no --registry is given:
 	// its URL, its account, and a command that prints its password.
 	Registry                string
@@ -55,6 +59,7 @@ type settings struct {
 	PasswordCommand string `toml:"password_command"`
 	OTPCommand      string `toml:"otp_command"`
 	IdleExit        string `toml:"idle_exit"`
+	Insecure        bool   `toml:"insecure"`
 
 	Registry                string `toml:"registry"`
 	RegistryPull            string `toml:"registry_pull"`
@@ -70,6 +75,7 @@ type configFile struct {
 	PasswordCommand string              `toml:"password_command"`
 	OTPCommand      string              `toml:"otp_command"`
 	IdleExit        string              `toml:"idle_exit"`
+	Insecure        bool                `toml:"insecure"`
 	NAS             map[string]settings `toml:"nas"`
 
 	Registry                string `toml:"registry"`
@@ -162,6 +168,15 @@ func byAddress(address string) (*Config, error) {
 	return c, nil
 }
 
+// envBool is an environment variable read as a yes/no: 1, true, yes or on.
+func envBool(name string) bool {
+	switch strings.ToLower(os.Getenv(name)) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
+}
+
 func envSettings() *Config {
 	return &Config{
 		User:            os.Getenv("SYNODOCK_USER"),
@@ -170,6 +185,7 @@ func envSettings() *Config {
 		PasswordCommand: os.Getenv("SYNODOCK_PASSWORD_COMMAND"),
 		OTPCommand:      os.Getenv("SYNODOCK_OTP_COMMAND"),
 		idleExit:        os.Getenv("SYNODOCK_IDLE_EXIT"),
+		Insecure:        envBool("SYNODOCK_INSECURE"),
 
 		Registry:                os.Getenv("SYNODOCK_REGISTRY"),
 		RegistryPull:            os.Getenv("SYNODOCK_REGISTRY_PULL"),
@@ -187,6 +203,7 @@ func (f *configFile) unnamed() *Config {
 	c.PasswordCommand = firstOf(c.PasswordCommand, f.PasswordCommand)
 	c.OTPCommand = firstOf(c.OTPCommand, f.OTPCommand)
 	c.idleExit = firstOf(c.idleExit, f.IdleExit)
+	c.Insecure = c.Insecure || f.Insecure
 	c.Registry = firstOf(c.Registry, f.Registry)
 	c.RegistryPull = firstOf(c.RegistryPull, f.RegistryPull)
 	c.RegistryUser = firstOf(c.RegistryUser, f.RegistryUser)
@@ -204,7 +221,7 @@ func (f *configFile) profile(name, chosenBy string) (*Config, error) {
 		return nil, Errorf("no NAS named %q (%s); %s has %s", name, chosenBy, ConfigPath(), strings.Join(known, ", "))
 	}
 	return &Config{Name: name, URL: p.URL, User: p.User, Keychain: firstOf(p.Keychain, "synodock"),
-		PasswordCommand: p.PasswordCommand, OTPCommand: p.OTPCommand, idleExit: p.IdleExit,
+		PasswordCommand: p.PasswordCommand, OTPCommand: p.OTPCommand, idleExit: p.IdleExit, Insecure: p.Insecure,
 		Registry: p.Registry, RegistryPull: p.RegistryPull, RegistryUser: p.RegistryUser, RegistryPasswordCommand: p.RegistryPasswordCommand}, nil
 }
 

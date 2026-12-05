@@ -618,3 +618,23 @@ func TestOpenUnreachable(t *testing.T) {
 	var none *Session
 	none.Close()
 }
+
+// The terminal websocket to a NAS with a self-signed or expired certificate: the
+// handshake fails on it unless Insecure, and gets as far as the exec otherwise.
+func TestOpenInsecureTLS(t *testing.T) {
+	f := &fakeTerminal{refuseCreate: true, execs: map[string]string{}}
+	srv := httptest.NewTLSServer(f)
+	defer srv.Close()
+	for _, insecure := range []bool{false, true} {
+		client := dsm.NewClient(context.Background(), &dsm.Config{URL: srv.URL, User: "test", Insecure: insecure})
+		_, err := Open(context.Background(), client, "ctr", "true", 24, 200)
+		switch {
+		case err == nil:
+			t.Fatalf("insecure %v: Open succeeded against a refusing fake", insecure)
+		case insecure && !strings.Contains(err.Error(), "refused to create an exec in ctr"):
+			t.Errorf("insecure: %v, want the fake's refusal (past the TLS handshake)", err)
+		case !insecure && !strings.Contains(err.Error(), "certificate"):
+			t.Errorf("verifying: %v, want a certificate error", err)
+		}
+	}
+}

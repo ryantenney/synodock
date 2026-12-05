@@ -9,7 +9,8 @@
 //	synodock serve [--socket PATH]       Docker Engine API on a Unix socket, for the docker CLI
 //	synodock use [NAME]                  list the NAS in config.toml, or pick the default
 //
-// Global flags pick the NAS, as docker's do the engine: -H/--host URL, --nas NAME.
+// Global flags pick the NAS, as docker's do the engine: -H/--host URL, --nas NAME;
+// --insecure skips verifying its TLS certificate.
 //
 // Settings (SYNODOCK_URL, SYNODOCK_USER, ...) are described in internal/dsm and
 // the README.
@@ -44,6 +45,7 @@ const version = "0.1.0"
 type options struct {
 	cpSrc, cpDst string
 	sel          dsm.Selection
+	insecure     bool // --insecure: don't verify the NAS's TLS certificate
 	cmd          string
 	use          string
 	unnamed      bool
@@ -117,6 +119,7 @@ func run(args []string) int {
 		fmt.Fprintf(os.Stderr, "synodock: %v\n", err)
 		return 2
 	}
+	config.Insecure = config.Insecure || o.insecure
 	sigs := []os.Signal{os.Interrupt}
 	if o.cmd == "serve" { // kill, launchd: clean up the socket as ^C does
 		sigs = append(sigs, syscall.SIGTERM)
@@ -337,6 +340,14 @@ func serviceInstall(client *dsm.Client, o options) error {
 	} else {
 		// The unnamed NAS by address, so a later synodock use doesn't move the service.
 		env["SYNODOCK_URL"], env["SYNODOCK_USER"] = c.URL, c.User
+		if v := os.Getenv("SYNODOCK_INSECURE"); v != "" {
+			env["SYNODOCK_INSECURE"] = v
+		}
+	}
+	// --insecure goes with the service, which doesn't see this command line;
+	// insecure = true in config.toml it reads at each start.
+	if o.insecure {
+		args = append([]string{"--insecure"}, args...)
 	}
 	if o.verbose {
 		args = append(args, "-v")

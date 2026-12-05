@@ -50,6 +50,7 @@ user = "docker"
 | Password | `SYNODOCK_PASSWORD` | | else `password_command`, else the macOS keychain, else a prompt |
 | Password command | `SYNODOCK_PASSWORD_COMMAND` | `password_command` | prints the password |
 | 2FA code command | `SYNODOCK_OTP_COMMAND` | `otp_command` | prints a current code, when DSM asks for one |
+| Skip certificate check | `SYNODOCK_INSECURE` | `insecure` | `true` (or `--insecure`) connects without verifying the NAS's TLS certificate, for an expired or self-signed one on a network you trust |
 | Idle exit | `SYNODOCK_IDLE_EXIT` | `idle_exit` | how long `serve` waits idle before exiting, e.g. `"30m"`; `"0"` never; default 15m when started on demand |
 | Keychain service (macOS) | `SYNODOCK_KEYCHAIN` | `keychain` | default `synodock`; account = `user@host`, else the user |
 | Registry | `SYNODOCK_REGISTRY` | `registry` | for `project deploy --pull` and `image pull`, e.g. `"https://registry.example.com"`; `--registry` overrides |
@@ -128,6 +129,16 @@ A `[nas.NAME]` profile is self-contained, as a docker context is: `SYNODOCK_PASS
 and the other `SYNODOCK_*` settings only apply to a NAS given by `-H` or
 `SYNODOCK_URL`, or to the one at the top. `synodock use` lists them and marks the
 one in use.
+
+### An expired or self-signed certificate
+
+DSM's own certificate is self-signed, and a Let's Encrypt one can lapse. If synodock
+says `x509: certificate has expired` (or `signed by unknown authority`), the fix is
+a valid certificate; until then `--insecure` skips the check for one command
+(`synodock --insecure --nas home ps`), or `insecure = true` in the NAS's section does
+it for every command, `serve` and the service included. It turns off what keeps
+someone between you and the NAS from reading the DSM password: use it only on a
+network you trust.
 
 ## Commands
 

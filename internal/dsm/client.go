@@ -28,6 +28,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -242,14 +243,29 @@ type Client struct {
 }
 
 func NewClient(ctx context.Context, config *Config) *Client {
+	var transport http.RoundTripper // nil: http.DefaultTransport
+	if config.Insecure {
+		t := http.DefaultTransport.(*http.Transport).Clone()
+		t.TLSClientConfig = config.TLSConfig()
+		transport = t
+	}
 	return &Client{
 		Config:  config,
 		URL:     config.URL,
 		secrets: newSecrets(config),
 		ctx:     ctx,
-		http:    &http.Client{Timeout: 60 * time.Second},
-		slow:    &http.Client{},
+		http:    &http.Client{Timeout: 60 * time.Second, Transport: transport},
+		slow:    &http.Client{Transport: transport},
 	}
+}
+
+// TLSConfig is what connections to the NAS use: nil (Go's defaults, verifying the
+// certificate) unless Insecure.
+func (c *Config) TLSConfig() *tls.Config {
+	if !c.Insecure {
+		return nil
+	}
+	return &tls.Config{InsecureSkipVerify: true} // #nosec G402 -- asked for, for a NAS on a home network
 }
 
 // SID is the session id, which the Terminal websocket takes as a cookie.
